@@ -30,6 +30,9 @@ row_gap = 1
 # com.estevanalexander.moka-herdr-indicator launchd agent).
 rows = [["state_icon", "workspace", "$caffeinate"], ["branch", "git_status"]]
 
+[ui.sound]
+enabled = false
+
 [session]
 resume_agents_on_restore = true
 

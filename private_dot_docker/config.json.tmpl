@@ -3,7 +3,10 @@
 `{
 	"auths": {},
 	"psFormat": "table {{.ID}}: {{.Names}}\\t{{.Image}}\\t{{.Status}}\\t{{.State}}\\t{{.Ports}}",
-	"currentContext": "colima"
+	"currentContext": "colima",
+  "cliPluginsExtraDirs": [
+    "/opt/homebrew/lib/docker/cli-plugins"
+  ]
 }`
 -}}
 {{- else -}}

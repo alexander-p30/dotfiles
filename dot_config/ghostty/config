@@ -9,3 +9,6 @@ macos-titlebar-style = hidden
 window-padding-x = 10
 window-padding-y = 10
 link-url = true
+
+# Color bold text so emphasis stands out
+bold-color = #f9d4a0

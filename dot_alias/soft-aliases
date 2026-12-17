@@ -12,8 +12,18 @@ alias ktsh="kittysh && exit"
 alias lg="lazygit"
 alias c="chezmoi"
 alias hms="herdr-sessionizer"
-alias rr="(export AUTO_RUN_DATA_MIGRATIONS=true; caffeinate -i git pull --rebase && caffeinate -i mix do deps.get + ecto.migrate && dexter reindex)"
-alias rrt="(export AUTO_RUN_DATA_MIGRATIONS=true; caffeinate -i git pull --rebase && caffeinate -i mix do deps.get + ecto.migrate && MIX_ENV=test caffeinate -i mix ecto.migrate && dexter reindex)"
+alias rr="(export AUTO_RUN_DATA_MIGRATIONS=true; caffeinate -i git pull --rebase && mise i && caffeinate -i mix do deps.get + ecto.migrate && dexter reindex)"
+alias rrt="(export AUTO_RUN_DATA_MIGRATIONS=true; caffeinate -i git pull --rebase && mise i && caffeinate -i mix do deps.get + ecto.migrate && MIX_ENV=test caffeinate -i mix ecto.migrate && dexter reindex)"
+# up — rrt in Elixir repos (Tiger keeps mix.exs in apps/tiger, Neo at the root), git pull + mise i elsewhere
+up() {
+  local root dir
+  root=$(git rev-parse --show-toplevel) || return
+  for dir in "$root/apps/tiger" "$root"; do
+    # eval: aliases only expand at parse time, and zsh left rrt unexpanded here
+    [[ -f $dir/mix.exs ]] && { (cd "$dir" && eval rrt); return; }
+  done
+  git pull && mise i
+}
 # moka — caffeinate wrapper TUI
 alias moka="~/.scripts/moka.sh"
 # wtrm — TUI to prune old git worktrees across every repo gt knows

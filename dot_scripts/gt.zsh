@@ -223,16 +223,54 @@ _wt_projects() {
   herdr workspace list 2>/dev/null \
     | jq -r '.result.workspaces[]? | "\(.label)\t\(.workspace_id)"' \
     | while IFS=$'\t' read -r label wsid; do
-        [[ $label == employ_workspace ]] && repo="$ws" || repo="$ws/$label"
+        # The herdr workspace for employ_workspace itself is named "workspace".
+        [[ $label == (workspace|employ_workspace) ]] && repo="$ws" || repo="$ws/$label"
         [[ -d $repo/.git || -f $repo/.git ]] && printf '%s\t%s\t%s\n' "$label" "$wsid" "$repo"
       done
 }
 
-# _wt_label <name> — if <name> leads with a Linear issue code (<letters>-<digits>-),
-# strip it so tab labels read cleanly; otherwise pass it through unchanged:
+# _wt_name_from_input <text> — accept a pasted Linear or Exponential issue URL
+# where a branch name is wanted, and turn it into the branch name; anything else
+# comes back untouched. Query strings, fragments and a trailing slash are dropped.
+#   https://linear.app/remote/issue/PAY-4285/block-assigning-an-employee-to-a-second-active-main-run-of-the-same
+#     -> pay-4285-block-assigning-an-employee-to-a-second-active-main-run-of
+# The 70-character cap (trimmed back to a hyphen, so no word is cut in half) is
+# what keeps that example matching the branch name Linear itself offers, and
+# keeps the worktree directory named after it from getting silly.
+#
+# An Exponential link holds only the issue's id, not its identifier or title:
+#   https://labs.remote.com/lab-apps/exponential/issues?id=25581b98-6b9d-4c95-bd53-9932a4381b66
+# so exponential-branch.py asks Exponential for the issue's branch name. It
+# returns that script's status: 3 means a sign-in is needed
+# (`exponential-branch.py --signin`), and nothing is printed on any failure.
+_wt_name_from_input() {
+  local in=$1 id slug name cut
+  if [[ $in == (http(s|)://|)*/exponential/issues\?*id=* ]]; then
+    print -u2 -- "worktree: looking up the Exponential issue…"
+    python3 -I "${HOME}/.scripts/exponential-branch.py" "$in"
+    return
+  fi
+  [[ $in == (http(s|)://|)*linear.app/*/issue/* ]] || { print -r -- "$in"; return 0 }
+  in=${in%%\?*}; in=${in%%#*}; in=${in%/}
+  id=${in#*/issue/}
+  if [[ $id == */* ]]; then slug=${id#*/}; id=${id%%/*}; else slug=""; fi
+  slug=${slug%%/*}
+  name=${(L)id}${slug:+-${(L)slug}}
+  if (( ${#name} > 70 )); then
+    cut=${name[1,70]}
+    [[ ${name[71]} == - ]] || cut=${cut%-*}
+    name=$cut
+  fi
+  print -r -- "$name"
+}
+
+# _wt_label <name> — if <name> leads with an issue code (<letters>-<digits>-, or
+# Exponential's own <letters>-p<digits>-), strip it so tab labels read cleanly;
+# otherwise pass it through unchanged:
 #   neo-5749-ensure-every-sentry-event -> ensure-every-sentry-event
+#   expo-p181-save-runs                -> save-runs
 #   my-feature                         -> my-feature
-_wt_label() { print -r -- "$1" | sed -E 's/^[[:alpha:]]+-[[:digit:]]+-//'; }
+_wt_label() { print -r -- "$1" | sed -E 's/^[[:alpha:]]+-[pP]?[[:digit:]]+-//'; }
 
 # _wt_choose <header> <option>… — pick one option on the tty. Uses gum where it's
 # installed (its menu renders on the terminal, the choice prints to stdout) and a
@@ -294,11 +332,11 @@ _wt_resolve_branch() {
   fi
 }
 
-# _wt_default_prompt — the stock "go read the Linear issue" prompt. Two callers:
-# the prefix+ctrl+w popup offers it as a menu choice, and _wt_here falls back to
-# it for hand calls on a branch that carries a Linear code. One copy of the text.
+# _wt_default_prompt — the stock "go read the issue" prompt. Two callers: the
+# prefix+ctrl+w popup offers it as a menu choice, and _wt_here falls back to it
+# for hand calls on a branch that carries an issue code. One copy of the text.
 _wt_default_prompt() {
-  print -r -- $'See the linear issue associated with this branch and implement it\n\nIf it\'s code, create an MR when you\'re done and /babysit-mr. Don\'t forget to use worktrees in each of the repositories you make changes to'
+  print -r -- $'See the Linear or Exponential issue associated with this branch and implement it\n\nIf it\'s code, create an MR when you\'re done and /babysit-mr. Don\'t forget to use worktrees in each of the repositories you make changes to'
 }
 
 # _wt_here <pane_id> <branch> [promptfile|prompt] — runs INSIDE the pane's own interactive

@@ -15,10 +15,37 @@ sel=$(printf '%s\n' "$projects" | fzf -i --delimiter='\t' --with-nth=1 --no-sort
 [[ -z $sel ]] && exit 0   # cancelled
 proj=${sel%%$'\t'*}; rest=${sel#*$'\t'}; wsid=${rest%%$'\t'*}; repo=${rest#*$'\t'}
 
-read -r "name?New worktree in ${proj}: "
-name="${name#"${name%%[![:space:]]*}"}"   # ltrim
-name="${name%"${name##*[![:space:]]}"}"   # rtrim
-[[ -z $name ]] && { print "worktree: cancelled."; exit 0 }
+# A branch name, or a Linear or Exponential issue URL pasted straight from the
+# browser. A Linear URL carries the identifier and title slug, so
+# _wt_name_from_input builds the branch name from it; an Exponential URL holds
+# only the issue's id, so the name is looked up in Exponential. The derived name
+# is echoed back, since a paste gives no hint of what it turned into. A lookup
+# that fails asks again (the popup would otherwise close on the error), and one
+# that needs a sign-in offers it first.
+while true; do
+  read -r "name?New worktree in ${proj} (branch name, or Linear or Exponential issue URL): "
+  name="${name#"${name%%[![:space:]]*}"}"   # ltrim
+  name="${name%"${name##*[![:space:]]}"}"   # rtrim
+  [[ -z $name ]] && { print "worktree: cancelled."; exit 0 }
+  derived=$(_wt_name_from_input "$name"); rc=$?
+  if (( rc == 3 )); then
+    if read -q "?Sign in to Exponential now? It opens your browser. [y/N] "; then
+      print
+      python3 -I "${HOME}/.scripts/exponential-branch.py" --signin \
+        && { derived=$(_wt_name_from_input "$name"); rc=$? }
+    else
+      print
+    fi
+  fi
+  (( rc == 0 )) && [[ -n $derived ]] && break
+  print "worktree: no branch name from that. Paste the link again, or type a branch name."
+done
+issue_url=""
+if [[ $derived != "$name" ]]; then          # quoted: a pasted URL can hold glob chars
+  issue_url=$name                           # a link came in; it seeds the goal below
+  print "worktree: branch ${derived}"
+fi
+name=$derived
 
 # Last step: which prompt claude opens with. One screen does both jobs: the
 # three choices sit in the list, and whatever is typed or pasted on the query
@@ -26,6 +53,8 @@ name="${name%"${name##*[![:space:]]}"}"   # rtrim
 # second step. fzf runs with --disabled so the typing never filters the list
 # away; arrows (or ctrl-n/ctrl-p) move between the choices, enter confirms,
 # esc cancels. The text is only read for the goal choice; the other two ignore it.
+# An issue URL pasted at the name step arrives already typed on that line, so
+# pasting the link once covers both the branch name and the goal.
 pfile=$(mktemp -t herdr-wt-prompt) || { print "worktree: couldn't create a temp file."; exit 1 }
 
 # Find a neovim that actually runs, rather than trusting the name on PATH. The
@@ -72,10 +101,10 @@ edit_prompt() {
 goal_cmd='/goal-to-mergeable'
 pick=$(print -l \
          "goal      ${goal_cmd} <the text typed on the line above>" \
-         'default   the Linear prompt: read the issue, implement it, open an MR, babysit it' \
+         'default   the issue prompt: read the issue, implement it, open an MR, babysit it' \
          'write     write the prompt by hand in neovim' \
        | fzf --disabled --print-query --no-sort --reverse \
-             --prompt='goal> ' \
+             --prompt='goal> ' --query="$issue_url" \
              --header="Prompt for claude in ${proj} · type or paste the goal, then pick a line") \
   || { print "worktree: cancelled."; rm -f "$pfile"; exit 0 }
 insert=${pick%%$'\n'*}                              # the query line

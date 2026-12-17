@@ -2,17 +2,17 @@ id = "last-workspace"
 name = "Last Workspace"
 version = "0.1.0"
 min_herdr_version = "0.7.0"
-description = "tmux last-window for herdr workspaces: bounce between the two most-recently-focused workspaces."
+description = "tmux last-window for herdr: bounce between the two most-recently-focused tabs, across workspaces."
 platforms = ["linux", "macos"]
 
-# Fires on EVERY workspace switch — the fzf picker, prefix+w, the mouse, this
-# plugin's own toggle, anything. on-focus.sh records the two most-recently-
-# focused workspaces so the toggle action can alternate between them.
+# Fires on EVERY tab or workspace switch — the fzf picker, prefix+w, prefix+h/l,
+# the mouse, this plugin's own toggle. on-focus.sh records the two most-recently-
+# focused tabs so the toggle action can alternate between them.
 [[events]]
 on = "workspace.focused"
 command = ["bash", "on-focus.sh"]
 
-# tmux `last-window` equivalent — jump to the previously-focused workspace.
+# tmux `last-window` equivalent — jump to the previously-focused tab.
 # Bind in ~/.config/herdr/config.toml:
 #   [[keys.command]]
 #   key = "prefix+shift+l"
@@ -20,6 +20,6 @@ command = ["bash", "on-focus.sh"]
 #   command = "last-workspace.toggle"
 [[actions]]
 id = "toggle"
-title = "Toggle last workspace"
+title = "Toggle last tab"
 contexts = ["global"]
 command = ["bash", "toggle.sh"]

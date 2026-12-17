@@ -2,24 +2,24 @@
 # herdr "last-workspace" plugin — focus tracker.
 #
 # Runs on every workspace.focused event. Maintains a 2-line state file:
-#   line 1 = current  (the workspace focused right now)
-#   line 2 = previous (the workspace focused just before it)
-# so toggle.sh can bounce between the two most-recently-focused workspaces,
-# exactly like tmux `last-window`.
+#   line 1 = current  (the tab focused right now)
+#   line 2 = previous (the tab focused just before it)
+# so toggle.sh can bounce between the two most-recently-focused tabs, exactly
+# like tmux `last-window`.
 #
-# Because herdr emits workspace.focused for ANY focus change (fzf picker,
-# prefix+w, mouse, the toggle action, ...), this tracks all of them — not just
-# key presses.
+# It tracks TABS, not workspaces: worktree sessions are tabs inside one project
+# workspace, so a workspace-only history skips every switch between them.
+#
+# herdr fires workspace.focused for ANY tab focus, even inside the same
+# workspace (fzf picker, prefix+w, prefix+h/l, mouse, the toggle action, ...).
+# The payload only carries the workspace id, so read the focused tab from the
+# live snapshot instead.
 
 set -u
 
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/herdr/last-workspace"
 
-# Extract the newly-focused workspace id from the event payload.
-# workspace.focused carries the id at .data.workspace_id; nested/created events
-# put it at .data.workspace.workspace_id (or .workspace_id / .id). Try them all.
-new=$(printf '%s' "${HERDR_PLUGIN_EVENT_JSON:-}" \
-  | jq -r '(.data.workspace.workspace_id // .data.workspace.id // .data.workspace_id // .workspace.workspace_id // .workspace_id) // empty' 2>/dev/null)
+new=$(herdr api snapshot 2>/dev/null | jq -r '.result.snapshot.focused_tab_id // empty' 2>/dev/null)
 
 [ -z "$new" ] && exit 0
 
@@ -28,8 +28,8 @@ mkdir -p "$(dirname "$STATE")"
 # Current is line 1 of the state file (line 2, the old previous, is recomputed).
 cur=$(sed -n '1p' "$STATE" 2>/dev/null)
 
-# Only record a change when the focused workspace actually differs. previous
-# becomes the old current; current becomes the newly-focused workspace.
+# Only record a change when the focused tab actually differs. previous becomes
+# the old current; current becomes the newly-focused tab.
 if [ "$new" != "$cur" ]; then
   printf '%s\n%s\n' "$new" "$cur" > "$STATE"
 fi
